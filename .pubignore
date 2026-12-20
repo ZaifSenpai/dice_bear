@@ -1,1 +1,29 @@
-example/
+# Development artifacts and local configuration.
+*.class
+*.log
+*.pyc
+*.swp
+*.iml
+.DS_Store
+.atom/
+.buildlog/
+.history
+.svn/
+.idea/
+.vscode/
+.github/
+.dart_tool/
+**/.dart_tool/
+.packages
+build/
+**/build/
+**/.gradle/
+**/local.properties
+**/key.properties
+**/doc/api/
+/pubspec.lock
+.dicebear-http-api-v9
+
+# Local migration notes and unrelated example.
+DICEBEAR_11_MIGRATION_PLAN.md
+example2/

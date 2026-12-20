@@ -1,9 +1,36 @@
-part of '../../dice_bear.dart';
+import '../options.dart';
 
-/// Abstract base class for avatar styles that expose [eyes] and [mouth] options.
-abstract class DiceBearCharacterStyleOptions implements DiceBearStyleOptions {
-  final List<String>? eyes;
-  final List<String>? mouth;
+/// Shared eye and mouth options for styles that support all four fields.
+abstract class DiceBearCharacterStyleOptions extends DiceBearStyleOptions {
+  /// Creates character options for [style].
+  DiceBearCharacterStyleOptions(
+    super.style, {
+    DiceBearVariants? eyesVariant,
+    num? eyesProbability,
+    DiceBearVariants? mouthVariant,
+    num? mouthProbability,
+    required Map<String, Object?> values,
+  }) : super(
+         values: {
+           ...values,
+           'eyesVariant': eyesVariant,
+           'eyesProbability': eyesProbability,
+           'mouthVariant': mouthVariant,
+           'mouthProbability': mouthProbability,
+         },
+       );
 
-  const DiceBearCharacterStyleOptions({this.eyes, this.mouth});
+  /// The permitted eye variants.
+  DiceBearVariants? get eyesVariant =>
+      values['eyesVariant'] as DiceBearVariants?;
+
+  /// The eye visibility probability.
+  num? get eyesProbability => values['eyesProbability'] as num?;
+
+  /// The permitted mouth variants.
+  DiceBearVariants? get mouthVariant =>
+      values['mouthVariant'] as DiceBearVariants?;
+
+  /// The mouth visibility probability.
+  num? get mouthProbability => values['mouthProbability'] as num?;
 }

@@ -36,11 +36,10 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
 
   DiceBearStyle _style = DiceBearStyle.adventurer;
   DiceBearFormat _format = DiceBearFormat.svg;
-  DiceBearBackgroundType _backgroundType = DiceBearBackgroundType.solid;
+  DiceBearFill _backgroundType = DiceBearFill.solid;
+  DiceBearStyle _randomStyle = DiceBearStyleRandom.randomStyle();
 
   bool _flip = false;
-  bool _clip = true;
-  bool _randomizeIds = false;
   bool _useSecondaryBackgroundColor = false;
 
   int _rotate = 0;
@@ -60,8 +59,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
   bool _pixelHat = false;
   int _pixelAccessoryProbability = 80;
 
-  int _initialsChars = 2;
-  int _initialsFontWeight = 600;
+  String _initialsLetters = 'double';
 
   bool _loadingRawResponse = false;
   String? _rawResponse;
@@ -88,21 +86,19 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
     }
 
     return DiceBearRequest<DiceBearStyleOptions>(
-      style: _style,
+      style: _style == DiceBearStyle.random ? _randomStyle : _style,
       format: _format,
       coreOptions: DiceBearCoreOptions(
         seed: _seedController.text.trim(),
-        flip: _flip,
-        rotate: _rotate,
-        scale: _scale,
-        radius: _radius,
+        flip: [_flip ? DiceBearFlip.horizontal : DiceBearFlip.none],
+        rotate: DiceBearRange.value(_rotate),
+        scale: DiceBearRange.value(_scale / 100),
+        borderRadius: DiceBearRange.value(_radius),
         size: _size,
         backgroundColor: backgroundColors,
-        backgroundType: <DiceBearBackgroundType>[_backgroundType],
-        translateX: _translateX,
-        translateY: _translateY,
-        clip: _clip,
-        randomizeIds: _randomizeIds,
+        backgroundColorFill: [_backgroundType],
+        translateX: DiceBearRange.value(_translateX),
+        translateY: DiceBearRange.value(_translateY),
       ),
       styleOptions: styleOptions,
     );
@@ -112,33 +108,33 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
     switch (_style) {
       case DiceBearStyle.adventurer:
         return DiceBearAdventurerOptions(
-          eyes: <String>[_adventurerEyes],
-          mouth: <String>[_adventurerMouth],
-          glasses: _adventurerGlasses ? const <String>['variant02'] : null,
+          eyesVariant: DiceBearVariants([_adventurerEyes]),
+          mouthVariant: DiceBearVariants([_adventurerMouth]),
+          glassesVariant: DiceBearVariants(['variant02']),
           glassesProbability: _adventurerGlasses
               ? _adventurerGlassesProbability
-              : null,
+              : 0,
         );
       case DiceBearStyle.pixelArt:
         return DiceBearPixelArtOptions(
-          accessories: _pixelAccessory ? const <String>['variant01'] : null,
+          accessoriesVariant: DiceBearVariants(['variant01']),
           accessoriesProbability: _pixelAccessory
               ? _pixelAccessoryProbability
-              : null,
-          beard: _pixelBeard ? const <String>['variant03'] : null,
-          hat: _pixelHat ? const <String>['variant04'] : null,
-          eyes: const <String>['variant10'],
-          mouth: const <String>['variant03'],
+              : 0,
+          beardVariant: DiceBearVariants(['variant03']),
+          beardProbability: _pixelBeard ? 100 : 0,
+          hatVariant: DiceBearVariants(['variant04']),
+          hatProbability: _pixelHat ? 100 : 0,
+          eyesVariant: DiceBearVariants(['variant10']),
+          mouthVariant: DiceBearVariants(['happy03']),
           clothingColor: <String>[
             _cleanColor(_pixelClothingColorController.text),
           ],
         );
       case DiceBearStyle.initials:
         return DiceBearInitialsOptions(
-          chars: _initialsChars,
-          fontWeight: _initialsFontWeight,
+          lettersVariant: DiceBearVariants([_initialsLetters]),
           textColor: <String>[_cleanColor(_initialsTextColorController.text)],
-          fontFamily: const <String>['Arial'],
         );
       default:
         return null;
@@ -206,7 +202,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
 
   String _cleanColor(String value) {
     final cleaned = value.trim().replaceAll('#', '').toLowerCase();
-    return cleaned.isEmpty ? 'ffffff' : cleaned;
+    return cleaned;
   }
 
   String _buildRequestSummary(DiceBearRequest<DiceBearStyleOptions> request) {
@@ -227,7 +223,13 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
   @override
   Widget build(BuildContext context) {
     final request = _buildRequest();
-    final requestSummary = _buildRequestSummary(request);
+    String? validationError;
+    String? requestSummary;
+    try {
+      requestSummary = _buildRequestSummary(request);
+    } on ArgumentError catch (error) {
+      validationError = error.toString();
+    }
 
     final controlPanel = ControlCard(
       child: Column(
@@ -280,6 +282,9 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
               }
               setState(() {
                 _style = value;
+                if (value == DiceBearStyle.random) {
+                  _randomStyle = DiceBearStyleRandom.randomStyle();
+                }
               });
             },
           ),
@@ -312,19 +317,6 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
             title: const Text('Flip horizontally'),
             value: _flip,
             onChanged: (value) => setState(() => _flip = value ?? false),
-          ),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Clip to bounds'),
-            value: _clip,
-            onChanged: (value) => setState(() => _clip = value ?? true),
-          ),
-          CheckboxListTile(
-            contentPadding: EdgeInsets.zero,
-            title: const Text('Randomize SVG ids'),
-            value: _randomizeIds,
-            onChanged: (value) =>
-                setState(() => _randomizeIds = value ?? false),
           ),
           SliderInput(
             label: 'Rotate',
@@ -370,13 +362,13 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
             label: 'Size',
             value: _size.toDouble(),
             min: 64,
-            max: 512,
-            divisions: 14,
+            max: 256,
+            divisions: 12,
             onChanged: (value) => setState(() => _size = value.round()),
           ),
           const SizedBox(height: 12),
           Text('Background', style: Theme.of(context).textTheme.titleMedium),
-          RadioGroup<DiceBearBackgroundType>(
+          RadioGroup<DiceBearFill>(
             groupValue: _backgroundType,
             onChanged: (value) {
               setState(() {
@@ -385,15 +377,20 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
             },
             child: Column(
               children: const <Widget>[
-                RadioListTile<DiceBearBackgroundType>(
+                RadioListTile<DiceBearFill>(
                   contentPadding: EdgeInsets.zero,
                   title: Text('Solid'),
-                  value: DiceBearBackgroundType.solid,
+                  value: DiceBearFill.solid,
                 ),
-                RadioListTile<DiceBearBackgroundType>(
+                RadioListTile<DiceBearFill>(
                   contentPadding: EdgeInsets.zero,
                   title: Text('Linear Gradient'),
-                  value: DiceBearBackgroundType.gradientLinear,
+                  value: DiceBearFill.linear,
+                ),
+                RadioListTile<DiceBearFill>(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text('Radial Gradient'),
+                  value: DiceBearFill.radial,
                 ),
               ],
             ),
@@ -452,7 +449,18 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
               width: 260,
               height: 260,
               child: Center(
-                child: _format == DiceBearFormat.json
+                child: validationError != null
+                    ? Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          validationError,
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Theme.of(context).colorScheme.error,
+                          ),
+                        ),
+                      )
+                    : _format == DiceBearFormat.json
                     ? const Padding(
                         padding: EdgeInsets.all(16),
                         child: Text(
@@ -472,7 +480,9 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
           ),
           const SizedBox(height: 16),
           FilledButton.icon(
-            onPressed: _loadingRawResponse ? null : _fetchRawResponse,
+            onPressed: _loadingRawResponse || validationError != null
+                ? null
+                : _fetchRawResponse,
             icon: _loadingRawResponse
                 ? const SizedBox(
                     width: 16,
@@ -483,7 +493,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
             label: const Text('Fetch raw output'),
           ),
           const SizedBox(height: 12),
-          CodeBox(text: requestSummary),
+          if (requestSummary != null) CodeBox(text: requestSummary),
           const SizedBox(height: 12),
           if (_rawResponseError != null)
             Text(
@@ -658,48 +668,29 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
       case DiceBearStyle.initials:
         return Column(
           children: <Widget>[
-            DropdownButtonFormField<int>(
-              key: ValueKey<int>(_initialsChars),
-              initialValue: _initialsChars,
+            DropdownButtonFormField<String>(
+              key: ValueKey<String>(_initialsLetters),
+              initialValue: _initialsLetters,
               decoration: const InputDecoration(
-                labelText: 'Character count',
+                labelText: 'Initials',
                 border: OutlineInputBorder(),
               ),
-              items: const <DropdownMenuItem<int>>[
-                DropdownMenuItem<int>(value: 1, child: Text('1')),
-                DropdownMenuItem<int>(value: 2, child: Text('2')),
-                DropdownMenuItem<int>(value: 3, child: Text('3')),
+              items: const <DropdownMenuItem<String>>[
+                DropdownMenuItem<String>(
+                  value: 'single',
+                  child: Text('Single'),
+                ),
+                DropdownMenuItem<String>(
+                  value: 'double',
+                  child: Text('Double'),
+                ),
               ],
               onChanged: (value) {
                 if (value == null) {
                   return;
                 }
                 setState(() {
-                  _initialsChars = value;
-                });
-              },
-            ),
-            const SizedBox(height: 8),
-            DropdownButtonFormField<int>(
-              key: ValueKey<int>(_initialsFontWeight),
-              initialValue: _initialsFontWeight,
-              decoration: const InputDecoration(
-                labelText: 'Font weight',
-                border: OutlineInputBorder(),
-              ),
-              items: const <DropdownMenuItem<int>>[
-                DropdownMenuItem<int>(value: 400, child: Text('400')),
-                DropdownMenuItem<int>(value: 500, child: Text('500')),
-                DropdownMenuItem<int>(value: 600, child: Text('600')),
-                DropdownMenuItem<int>(value: 700, child: Text('700')),
-                DropdownMenuItem<int>(value: 800, child: Text('800')),
-              ],
-              onChanged: (value) {
-                if (value == null) {
-                  return;
-                }
-                setState(() {
-                  _initialsFontWeight = value;
+                  _initialsLetters = value;
                 });
               },
             ),

@@ -1,3 +1,15 @@
+## 2.0.0-beta.1
+* Contains breaking changes
+* Migrated to the DiceBear 11.x HTTP API and its 69-style schema snapshot.
+* Replaced v9 options with typed 11.x options, including ranges, weighted
+  variants, backgrounds, tags, and animations.
+* Resolved random styles once per request and rejected mismatched style options.
+* Separated request, option, style, and legacy APIs; added schema-based tests.
+* Preserved `DiceBearBuilder` as a deprecated compatibility wrapper. Its scale,
+  radius, and flip values are translated to 11.x.
+* Removed unsupported v9 options and raised the minimum to Dart 3.9 and Flutter
+  3.35. See the migration guide in the README.
+
 ## 1.0.4
 * Fixed missing options in `DiceBearToonHeadOptions`
 
