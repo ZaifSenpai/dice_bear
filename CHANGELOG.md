@@ -1,3 +1,6 @@
+## 2.0.0-beta.2
+* Merged changes from the main branch.
+
 ## 2.0.0-beta.1
 * Contains breaking changes
 * Migrated to the DiceBear 11.x HTTP API and its 69-style schema snapshot.

@@ -8,7 +8,7 @@ The package supports the 69 styles in its DiceBear 11.x schema snapshot, capture
 
 ```yaml
 dependencies:
-  dice_bear: ^2.0.0-beta.1
+  dice_bear: ^2.0.0-beta.2
 ```
 
 Run `flutter pub get`.
@@ -68,7 +68,7 @@ The public API does not support `idRandomization`, `fontFamily`, `fontWeight`, o
 
 ## Migrating from 1.x
 
-Version 2.0.0-beta.1 targets DiceBear 11.x and includes breaking changes:
+Version 2.0.0-beta.2 targets DiceBear 11.x and includes breaking changes:
 
 | 1.x | 2.0 |
 | --- | --- |
