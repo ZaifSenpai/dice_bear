@@ -14,6 +14,7 @@
 .github/
 .dart_tool/
 **/.dart_tool/
+.flutter-plugins-dependencies
 .packages
 build/
 **/build/

@@ -8,7 +8,7 @@ The package supports the 69 styles in its DiceBear 11.x schema snapshot, capture
 
 ```yaml
 dependencies:
-  dice_bear: ^2.0.0-beta.2
+  dice_bear: ^2.0.0-beta.3
 ```
 
 Run `flutter pub get`.
@@ -84,6 +84,8 @@ final request = DiceBearRequest<DiceBearRawStyleOptions>(
 
 Select `DiceBearFormat.svg`, `png`, `jpg`, `webp`, `avif`, or `json`. Use `fetchBytes()` for image formats and `fetchJson()` for JSON. Raster responses are capped at 256 × 256 pixels by the public API.
 
+Raster previews from `toImage()` depend on Flutter's platform image decoder; AVIF may require a separate decoder. The playground uses `flutter_avif` for AVIF previews.
+
 Set `animation`, `animationSpeed`, `animationDelay`, and `animationRespectReducedMotion` in `DiceBearCoreOptions`. Animated styles also expose their individual animation controls. Only SVG output can animate; actual playback depends on the SVG renderer and platform.
 
 The public API does not support `idRandomization`, `fontFamily`, `fontWeight`, or `title`. See the [HTTP API documentation](https://www.dicebear.com/integrations/http-api/) for details, rate limits, and self-hosting.
@@ -92,7 +94,7 @@ Run the [playground](example/) to explore styles and inspect generated requests.
 
 ## Migrating from 1.x
 
-Version 2.0.0-beta.2 targets DiceBear 11.x and includes breaking changes:
+Version ^2.0.0 targets DiceBear 11.x and includes breaking changes:
 
 | 1.x | 2.0 |
 | --- | --- |

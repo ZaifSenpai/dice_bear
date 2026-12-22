@@ -1,3 +1,9 @@
+## 2.0.0-beta.3
+* Updated the README and playground for the DiceBear 11.x API.
+* Displayed raw responses automatically using the same response as the preview.
+* Added AVIF previews and previews of SVG embedded in JSON responses in the playground.
+* Added playground tests for response handling and validation.
+
 ## 2.0.0-beta.2
 * Merged changes from the main branch.
 
