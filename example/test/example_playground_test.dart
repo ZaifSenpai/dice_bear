@@ -7,6 +7,7 @@ import 'package:dice_bear/dice_bear.dart';
 import 'package:example/widgets/dice_bear_playground_page.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_avif/flutter_avif.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
@@ -265,6 +266,37 @@ void main() {
             ? http.Response.bytes(base64Decode(png), 200)
             : http.Response.bytes(utf8.encode(_svg), 200),
       ),
+    );
+  });
+
+  testWidgets('uses AVIF response bytes for preview and raw output', (
+    tester,
+  ) async {
+    final avifBytes = Uint8List(20);
+    final requests = <Uri>[];
+    await http.runWithClient(
+      () async {
+        await _showPlayground(tester);
+        await tester.pumpAndSettle();
+        tester
+            .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'avif'))
+            .onSelected!(true);
+        await tester.pump(const Duration(milliseconds: 400));
+        await tester.pumpAndSettle();
+
+        expect(requests, hasLength(2));
+        expect(requests.last.path, endsWith('/avif'));
+        final preview = tester.widget<AvifImage>(find.byType(AvifImage));
+        expect((preview.image as MemoryAvifImage).bytes, avifBytes);
+        expect(find.textContaining(base64Encode(avifBytes)), findsOneWidget);
+        expect(find.textContaining('Unable to render avatar'), findsOneWidget);
+      },
+      () => MockClient((request) async {
+        requests.add(request.url);
+        return request.url.path.endsWith('/avif')
+            ? http.Response.bytes(avifBytes, 200)
+            : http.Response.bytes(utf8.encode(_svg), 200);
+      }),
     );
   });
 }

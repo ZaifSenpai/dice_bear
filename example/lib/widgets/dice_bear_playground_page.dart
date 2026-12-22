@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:dice_bear/dice_bear.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/widget_previews.dart';
+import 'package:flutter_avif/flutter_avif.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:http/http.dart' as http;
 
@@ -294,6 +295,16 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
         height: 240,
         semanticsLabel: 'Generated avatar',
         placeholderBuilder: (_) => const CircularProgressIndicator(),
+        errorBuilder: (_, error, _) => Text('Unable to render avatar: $error'),
+      );
+    }
+    if (_format == DiceBearFormat.avif) {
+      return AvifImage.memory(
+        bytes,
+        width: 240,
+        height: 240,
+        fit: BoxFit.contain,
+        semanticLabel: 'Generated avatar',
         errorBuilder: (_, error, _) => Text('Unable to render avatar: $error'),
       );
     }
