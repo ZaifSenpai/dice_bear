@@ -13,35 +13,57 @@ dependencies:
 
 Run `flutter pub get`.
 
+Android applications must declare internet access in `android/app/src/main/AndroidManifest.xml`:  
+
+```xml
+<uses-permission android:name="android.permission.INTERNET" />
+```
+
 ## Usage
+
+Replace a Flutter app's `lib/main.dart` with this example:
 
 ```dart
 import 'package:dice_bear/dice_bear.dart';
+import 'package:flutter/material.dart';
 
-final request = DiceBearRequest<DiceBearPixelArtOptions>(
-  style: DiceBearStyle.pixelArt,
-  coreOptions: DiceBearCoreOptions(
-    seed: 'Ada',
-    size: 128,
-    scale: const DiceBearRange.value(1),
-    backgroundColor: ['b6e3f4', 'c0aede'],
-    backgroundColorFill: [DiceBearFill.linear],
-  ),
-  styleOptions: DiceBearPixelArtOptions(
-    hairVariant: DiceBearVariants(['long01', 'short01']),
-    accessoriesProbability: 50,
-    hairColor: ['724133'],
-  ),
-);
+void main() => runApp(const MaterialApp(home: AvatarExample()));
 
-final uri = request.uri;
-final bytes = await request.fetchBytes();
-final widget = request.toImage(
-  width: 128,
-  height: 128,
-  semanticsLabel: 'Ada’s avatar',
-);
+class AvatarExample extends StatelessWidget {
+  const AvatarExample({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final request = DiceBearRequest<DiceBearPixelArtOptions>(
+      style: DiceBearStyle.pixelArt,
+      coreOptions: DiceBearCoreOptions(
+        seed: 'Ada',
+        size: 128,
+        scale: const DiceBearRange.value(1),
+        backgroundColor: ['b6e3f4', 'c0aede'],
+        backgroundColorFill: [DiceBearFill.linear],
+      ),
+      styleOptions: DiceBearPixelArtOptions(
+        hairVariant: DiceBearVariants(['long01', 'short01']),
+        accessoriesProbability: 50,
+        hairColor: ['724133'],
+      ),
+    );
+
+    return Scaffold(
+      body: Center(
+        child: request.toImage(
+          width: 128,
+          height: 128,
+          semanticsLabel: "Ada's avatar",
+        ),
+      ),
+    );
+  }
+}
 ```
+
+Use `request.uri` to obtain the URL, or call `await request.fetchBytes()` from an asynchronous function to fetch image bytes. Network and HTTP errors should be handled by the calling application.
 
 For weighted variants, use `DiceBearVariants.weighted({'long01': 4, 'short01': 1})`. Use `DiceBearRange.between(min, max)` for seed-selected ranges. Numeric bounds, colors, and style-specific variant names are validated when generating query parameters.
 
@@ -65,6 +87,8 @@ Select `DiceBearFormat.svg`, `png`, `jpg`, `webp`, `avif`, or `json`. Use `fetch
 Set `animation`, `animationSpeed`, `animationDelay`, and `animationRespectReducedMotion` in `DiceBearCoreOptions`. Animated styles also expose their individual animation controls. Only SVG output can animate; actual playback depends on the SVG renderer and platform.
 
 The public API does not support `idRandomization`, `fontFamily`, `fontWeight`, or `title`. See the [HTTP API documentation](https://www.dicebear.com/integrations/http-api/) for details, rate limits, and self-hosting.
+
+Run the [playground](example/) to explore styles and inspect generated requests.
 
 ## Migrating from 1.x
 

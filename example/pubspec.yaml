@@ -11,6 +11,8 @@ dependencies:
     sdk: flutter
   dice_bear:
     path: ../
+  flutter_svg: ^2.2.4
+  http: ^1.6.0
 
 dev_dependencies:
   flutter_test:

@@ -1,8 +1,13 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
+import 'dart:typed_data';
 
 import 'package:dice_bear/dice_bear.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/widget_previews.dart';
+import 'package:flutter_svg/flutter_svg.dart';
+import 'package:http/http.dart' as http;
 
 import 'code_box.dart';
 import 'control_card.dart';
@@ -14,6 +19,10 @@ class DiceBearPlaygroundPage extends StatefulWidget {
   @override
   State<DiceBearPlaygroundPage> createState() => _DiceBearPlaygroundPageState();
 }
+
+@Preview(name: 'DiceBear playground', size: Size(1200, 800))
+Widget diceBearPlaygroundPreview() =>
+    const MaterialApp(home: DiceBearPlaygroundPage());
 
 class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
   final TextEditingController _seedController = TextEditingController(
@@ -64,9 +73,23 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
   bool _loadingRawResponse = false;
   String? _rawResponse;
   String? _rawResponseError;
+  Uri? _rawResponseUri;
+  Uint8List? _imageBytes;
+  Timer? _requestTimer;
+  http.Client? _activeClient;
+  int _requestGeneration = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _scheduleResponse(immediate: true);
+  }
 
   @override
   void dispose() {
+    _requestGeneration++;
+    _requestTimer?.cancel();
+    _activeClient?.close();
     _seedController.dispose();
     _backgroundPrimaryController.dispose();
     _backgroundSecondaryController.dispose();
@@ -141,50 +164,74 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
     }
   }
 
-  Future<void> _fetchRawResponse() async {
+  void _updateRequest(VoidCallback update) {
+    setState(update);
+    _scheduleResponse();
+  }
+
+  void _scheduleResponse({bool immediate = false}) {
+    _requestTimer?.cancel();
+    _activeClient?.close();
+    _activeClient = null;
+    final generation = ++_requestGeneration;
     final request = _buildRequest();
+    Uri? uri;
+    try {
+      uri = request.uri;
+    } on ArgumentError {
+      // The validation error is displayed alongside the current request.
+    }
 
     setState(() {
-      _loadingRawResponse = true;
+      _loadingRawResponse = uri != null;
+      _rawResponse = null;
       _rawResponseError = null;
+      _rawResponseUri = uri;
+      _imageBytes = null;
     });
 
+    if (uri != null) {
+      _requestTimer = Timer(
+        immediate ? Duration.zero : const Duration(milliseconds: 350),
+        () => _fetchRawResponse(request, uri!, generation),
+      );
+    }
+  }
+
+  Future<void> _fetchRawResponse(
+    DiceBearRequest<DiceBearStyleOptions> request,
+    Uri uri,
+    int generation,
+  ) async {
+    final client = http.Client();
+    _activeClient = client;
     try {
-      if (_format == DiceBearFormat.json) {
-        final json = await request.fetchJson();
-        final pretty = const JsonEncoder.withIndent('  ').convert(json);
-        if (!mounted) {
-          return;
-        }
-        setState(() {
-          _rawResponse = pretty;
-        });
-      } else {
-        final bytes = await request.fetchBytes();
-        final text = _format == DiceBearFormat.svg
-            ? utf8.decode(bytes, allowMalformed: true)
-            : 'Binary image bytes (${bytes.length} bytes)\n\n'
-                  '${base64Encode(bytes).substring(0, min(bytes.length, 200))}...';
-        if (!mounted) {
-          return;
-        }
-        setState(() {
-          _rawResponse = text;
-        });
+      final response = await client.get(uri);
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw DiceBearHttpException(uri, response.statusCode, response.body);
       }
+
+      final bytes = response.bodyBytes;
+      final text =
+          request.format == DiceBearFormat.svg ||
+              request.format == DiceBearFormat.json
+          ? utf8.decode(bytes)
+          : base64Encode(bytes);
+      if (!mounted || generation != _requestGeneration) return;
+      setState(() {
+        _rawResponse = text;
+        _imageBytes = request.format == DiceBearFormat.json ? null : bytes;
+        _loadingRawResponse = false;
+      });
     } catch (error) {
-      if (!mounted) {
-        return;
-      }
+      if (!mounted || generation != _requestGeneration) return;
       setState(() {
         _rawResponseError = error.toString();
+        _loadingRawResponse = false;
       });
     } finally {
-      if (mounted) {
-        setState(() {
-          _loadingRawResponse = false;
-        });
-      }
+      client.close();
+      if (identical(_activeClient, client)) _activeClient = null;
     }
   }
 
@@ -195,7 +242,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
       (_) => chars[_random.nextInt(chars.length)],
     ).join();
 
-    setState(() {
+    _updateRequest(() {
       _seedController.text = generated;
     });
   }
@@ -218,6 +265,46 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
     });
 
     return buffer.toString();
+  }
+
+  Widget _buildPreview(String? validationError) {
+    if (validationError != null) {
+      return Text(
+        validationError,
+        textAlign: TextAlign.center,
+        style: TextStyle(color: Theme.of(context).colorScheme.error),
+      );
+    }
+    if (_format == DiceBearFormat.json) {
+      return const Text(
+        'JSON format selected. Image preview is only available for SVG and raster formats.',
+        textAlign: TextAlign.center,
+      );
+    }
+    if (_loadingRawResponse) return const CircularProgressIndicator();
+    if (_rawResponseError != null) {
+      return const Text('Unable to load avatar.', textAlign: TextAlign.center);
+    }
+    final bytes = _imageBytes;
+    if (bytes == null) return const SizedBox.shrink();
+    if (_format == DiceBearFormat.svg) {
+      return SvgPicture.memory(
+        bytes,
+        width: 240,
+        height: 240,
+        semanticsLabel: 'Generated avatar',
+        placeholderBuilder: (_) => const CircularProgressIndicator(),
+        errorBuilder: (_, error, _) => Text('Unable to render avatar: $error'),
+      );
+    }
+    return Image.memory(
+      bytes,
+      width: 240,
+      height: 240,
+      fit: BoxFit.contain,
+      semanticLabel: 'Generated avatar',
+      errorBuilder: (_, error, _) => Text('Unable to render avatar: $error'),
+    );
   }
 
   @override
@@ -250,7 +337,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
                     hintText: 'Enter deterministic seed',
                     border: OutlineInputBorder(),
                   ),
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => _updateRequest(() {}),
                 ),
               ),
               const SizedBox(width: 8),
@@ -280,7 +367,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
               if (value == null) {
                 return;
               }
-              setState(() {
+              _updateRequest(() {
                 _style = value;
                 if (value == DiceBearStyle.random) {
                   _randomStyle = DiceBearStyleRandom.randomStyle();
@@ -302,7 +389,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
                     label: Text(format.name),
                     selected: _format == format,
                     onSelected: (_) {
-                      setState(() {
+                      _updateRequest(() {
                         _format = format;
                       });
                     },
@@ -316,7 +403,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
             contentPadding: EdgeInsets.zero,
             title: const Text('Flip horizontally'),
             value: _flip,
-            onChanged: (value) => setState(() => _flip = value ?? false),
+            onChanged: (value) => _updateRequest(() => _flip = value ?? false),
           ),
           SliderInput(
             label: 'Rotate',
@@ -324,7 +411,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
             min: 0,
             max: 360,
             divisions: 36,
-            onChanged: (value) => setState(() => _rotate = value.round()),
+            onChanged: (value) => _updateRequest(() => _rotate = value.round()),
           ),
           SliderInput(
             label: 'Scale',
@@ -332,7 +419,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
             min: 0,
             max: 200,
             divisions: 20,
-            onChanged: (value) => setState(() => _scale = value.round()),
+            onChanged: (value) => _updateRequest(() => _scale = value.round()),
           ),
           SliderInput(
             label: 'Radius',
@@ -340,7 +427,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
             min: 0,
             max: 50,
             divisions: 25,
-            onChanged: (value) => setState(() => _radius = value.round()),
+            onChanged: (value) => _updateRequest(() => _radius = value.round()),
           ),
           SliderInput(
             label: 'Translate X',
@@ -348,7 +435,8 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
             min: -100,
             max: 100,
             divisions: 40,
-            onChanged: (value) => setState(() => _translateX = value.round()),
+            onChanged: (value) =>
+                _updateRequest(() => _translateX = value.round()),
           ),
           SliderInput(
             label: 'Translate Y',
@@ -356,7 +444,8 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
             min: -100,
             max: 100,
             divisions: 40,
-            onChanged: (value) => setState(() => _translateY = value.round()),
+            onChanged: (value) =>
+                _updateRequest(() => _translateY = value.round()),
           ),
           SliderInput(
             label: 'Size',
@@ -364,14 +453,14 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
             min: 64,
             max: 256,
             divisions: 12,
-            onChanged: (value) => setState(() => _size = value.round()),
+            onChanged: (value) => _updateRequest(() => _size = value.round()),
           ),
           const SizedBox(height: 12),
           Text('Background', style: Theme.of(context).textTheme.titleMedium),
           RadioGroup<DiceBearFill>(
             groupValue: _backgroundType,
             onChanged: (value) {
-              setState(() {
+              _updateRequest(() {
                 _backgroundType = value ?? _backgroundType;
               });
             },
@@ -401,15 +490,16 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
               labelText: 'Primary background color (hex)',
               border: OutlineInputBorder(),
             ),
-            onChanged: (_) => setState(() {}),
+            onChanged: (_) => _updateRequest(() {}),
           ),
           const SizedBox(height: 8),
           CheckboxListTile(
             contentPadding: EdgeInsets.zero,
             title: const Text('Use secondary background color'),
             value: _useSecondaryBackgroundColor,
-            onChanged: (value) =>
-                setState(() => _useSecondaryBackgroundColor = value ?? false),
+            onChanged: (value) => _updateRequest(
+              () => _useSecondaryBackgroundColor = value ?? false,
+            ),
           ),
           if (_useSecondaryBackgroundColor)
             TextField(
@@ -418,7 +508,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
                 labelText: 'Secondary background color (hex)',
                 border: OutlineInputBorder(),
               ),
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => _updateRequest(() {}),
             ),
           const SizedBox(height: 16),
           Text(
@@ -449,59 +539,52 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
               width: 260,
               height: 260,
               child: Center(
-                child: validationError != null
-                    ? Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          validationError,
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            color: Theme.of(context).colorScheme.error,
-                          ),
-                        ),
-                      )
-                    : _format == DiceBearFormat.json
-                    ? const Padding(
-                        padding: EdgeInsets.all(16),
-                        child: Text(
-                          'JSON format selected. Image preview is only available for SVG and raster formats.',
-                          textAlign: TextAlign.center,
-                        ),
-                      )
-                    : request.toImage(
-                        width: 240,
-                        height: 240,
-                        semanticsLabel: 'Generated avatar',
-                        placeholderBuilder: (_) =>
-                            const Center(child: CircularProgressIndicator()),
-                      ),
+                child: Padding(
+                  padding: const EdgeInsets.all(10),
+                  child: _buildPreview(validationError),
+                ),
               ),
             ),
           ),
           const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: _loadingRawResponse || validationError != null
-                ? null
-                : _fetchRawResponse,
-            icon: _loadingRawResponse
-                ? const SizedBox(
-                    width: 16,
-                    height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const Icon(Icons.download),
-            label: const Text('Fetch raw output'),
-          ),
-          const SizedBox(height: 12),
           if (requestSummary != null) CodeBox(text: requestSummary),
           const SizedBox(height: 12),
+          if (_loadingRawResponse) const LinearProgressIndicator(),
+          if (_rawResponseUri != null &&
+              (_rawResponse != null || _rawResponseError != null))
+            SelectableText.rich(
+              TextSpan(
+                text: 'Response for: ',
+                children: [
+                  TextSpan(
+                    text: _rawResponseUri.toString(),
+                    style: TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 14,
+                      color: Colors.pink.shade700,
+                    ),
+                  ),
+                ],
+              ),
+            ),
           if (_rawResponseError != null)
             Text(
               _rawResponseError!,
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
-          if (_rawResponse != null)
+          if (_rawResponseError != null)
+            TextButton(
+              onPressed: () => _scheduleResponse(immediate: true),
+              child: const Text('Retry'),
+            ),
+          if (_rawResponse != null) ...[
+            Text(
+              _format == DiceBearFormat.svg || _format == DiceBearFormat.json
+                  ? 'Raw response'
+                  : 'Raw response (base64)',
+            ),
             CodeBox(text: _rawResponse!, maxHeight: 260),
+          ],
         ],
       ),
     );
@@ -572,7 +655,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
                 if (value == null) {
                   return;
                 }
-                setState(() {
+                _updateRequest(() {
                   _adventurerEyes = value;
                 });
               },
@@ -597,7 +680,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
                 if (value == null) {
                   return;
                 }
-                setState(() {
+                _updateRequest(() {
                   _adventurerMouth = value;
                 });
               },
@@ -607,7 +690,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
               title: const Text('Include glasses'),
               value: _adventurerGlasses,
               onChanged: (value) =>
-                  setState(() => _adventurerGlasses = value ?? false),
+                  _updateRequest(() => _adventurerGlasses = value ?? false),
             ),
             if (_adventurerGlasses)
               SliderInput(
@@ -616,7 +699,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
                 min: 0,
                 max: 100,
                 divisions: 20,
-                onChanged: (value) => setState(
+                onChanged: (value) => _updateRequest(
                   () => _adventurerGlassesProbability = value.round(),
                 ),
               ),
@@ -630,7 +713,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
               title: const Text('Add accessory'),
               value: _pixelAccessory,
               onChanged: (value) =>
-                  setState(() => _pixelAccessory = value ?? false),
+                  _updateRequest(() => _pixelAccessory = value ?? false),
             ),
             if (_pixelAccessory)
               SliderInput(
@@ -639,21 +722,23 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
                 min: 0,
                 max: 100,
                 divisions: 20,
-                onChanged: (value) =>
-                    setState(() => _pixelAccessoryProbability = value.round()),
+                onChanged: (value) => _updateRequest(
+                  () => _pixelAccessoryProbability = value.round(),
+                ),
               ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Add beard'),
               value: _pixelBeard,
               onChanged: (value) =>
-                  setState(() => _pixelBeard = value ?? false),
+                  _updateRequest(() => _pixelBeard = value ?? false),
             ),
             CheckboxListTile(
               contentPadding: EdgeInsets.zero,
               title: const Text('Add hat'),
               value: _pixelHat,
-              onChanged: (value) => setState(() => _pixelHat = value ?? false),
+              onChanged: (value) =>
+                  _updateRequest(() => _pixelHat = value ?? false),
             ),
             TextField(
               controller: _pixelClothingColorController,
@@ -661,7 +746,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
                 labelText: 'Clothing color (hex)',
                 border: OutlineInputBorder(),
               ),
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => _updateRequest(() {}),
             ),
           ],
         );
@@ -689,7 +774,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
                 if (value == null) {
                   return;
                 }
-                setState(() {
+                _updateRequest(() {
                   _initialsLetters = value;
                 });
               },
@@ -701,7 +786,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
                 labelText: 'Text color (hex)',
                 border: OutlineInputBorder(),
               ),
-              onChanged: (_) => setState(() {}),
+              onChanged: (_) => _updateRequest(() {}),
             ),
           ],
         );
