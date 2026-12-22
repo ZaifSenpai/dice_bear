@@ -185,7 +185,7 @@ void main() {
     final svgResponse = Completer<http.Response>();
     final jsonResponse = Completer<http.Response>();
     final requests = <Uri>[];
-    const json = '{ "message": "latest" }\n';
+    final json = '${jsonEncode({'svg': _svg, 'message': 'latest'})}\n';
     await http.runWithClient(
       () async {
         await _showPlayground(tester);
@@ -203,6 +203,11 @@ void main() {
         await tester.pump();
         expect(find.textContaining(json), findsOneWidget);
         expect(find.textContaining('/11.x/adventurer/json'), findsWidgets);
+        final picture = tester.widget<SvgPicture>(find.byType(SvgPicture));
+        expect(
+          utf8.decode((picture.bytesLoader as SvgBytesLoader).bytes),
+          _svg,
+        );
 
         svgResponse.complete(http.Response.bytes(utf8.encode(_svg), 200));
         await tester.pumpAndSettle();
@@ -217,6 +222,36 @@ void main() {
       }),
     );
   });
+
+  for (final body in ['{"message":"missing svg"}', '{"svg":123}', '{']) {
+    testWidgets('keeps raw JSON visible when preview is invalid: $body', (
+      tester,
+    ) async {
+      await http.runWithClient(
+        () async {
+          await _showPlayground(tester);
+          await tester.pumpAndSettle();
+          tester
+              .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, 'json'))
+              .onSelected!(true);
+          await tester.pump(const Duration(milliseconds: 400));
+          await tester.pumpAndSettle();
+
+          expect(find.textContaining(body), findsOneWidget);
+          expect(
+            find.textContaining('Unable to render avatar:'),
+            findsOneWidget,
+          );
+          expect(find.byType(SvgPicture), findsNothing);
+        },
+        () => MockClient(
+          (request) async => request.url.path.endsWith('/json')
+              ? http.Response(body, 200)
+              : http.Response(_svg, 200),
+        ),
+      );
+    });
+  }
 
   testWidgets('shows errors and retries the current request', (tester) async {
     var count = 0;

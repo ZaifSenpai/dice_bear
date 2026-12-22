@@ -76,6 +76,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
   String? _rawResponseError;
   Uri? _rawResponseUri;
   Uint8List? _imageBytes;
+  String? _previewError;
   Timer? _requestTimer;
   http.Client? _activeClient;
   int _requestGeneration = 0;
@@ -189,6 +190,7 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
       _rawResponseError = null;
       _rawResponseUri = uri;
       _imageBytes = null;
+      _previewError = null;
     });
 
     if (uri != null) {
@@ -218,10 +220,26 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
               request.format == DiceBearFormat.json
           ? utf8.decode(bytes)
           : base64Encode(bytes);
+      Uint8List? imageBytes = bytes;
+      String? previewError;
+      if (request.format == DiceBearFormat.json) {
+        try {
+          final json = jsonDecode(text);
+          final svg = json is Map ? json['svg'] : null;
+          if (svg is! String || svg.isEmpty) {
+            throw const FormatException('JSON response does not contain SVG.');
+          }
+          imageBytes = Uint8List.fromList(utf8.encode(svg));
+        } on FormatException catch (error) {
+          imageBytes = null;
+          previewError = 'Unable to render avatar: ${error.message}';
+        }
+      }
       if (!mounted || generation != _requestGeneration) return;
       setState(() {
         _rawResponse = text;
-        _imageBytes = request.format == DiceBearFormat.json ? null : bytes;
+        _imageBytes = imageBytes;
+        _previewError = previewError;
         _loadingRawResponse = false;
       });
     } catch (error) {
@@ -276,19 +294,16 @@ class _DiceBearPlaygroundPageState extends State<DiceBearPlaygroundPage> {
         style: TextStyle(color: Theme.of(context).colorScheme.error),
       );
     }
-    if (_format == DiceBearFormat.json) {
-      return const Text(
-        'JSON format selected. Image preview is only available for SVG and raster formats.',
-        textAlign: TextAlign.center,
-      );
-    }
     if (_loadingRawResponse) return const CircularProgressIndicator();
     if (_rawResponseError != null) {
       return const Text('Unable to load avatar.', textAlign: TextAlign.center);
     }
+    if (_previewError != null) {
+      return Text(_previewError!, textAlign: TextAlign.center);
+    }
     final bytes = _imageBytes;
     if (bytes == null) return const SizedBox.shrink();
-    if (_format == DiceBearFormat.svg) {
+    if (_format == DiceBearFormat.svg || _format == DiceBearFormat.json) {
       return SvgPicture.memory(
         bytes,
         width: 240,
