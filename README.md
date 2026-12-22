@@ -8,7 +8,7 @@ The package supports the 69 styles in its DiceBear 11.x schema snapshot, capture
 
 ```yaml
 dependencies:
-  dice_bear: ^2.0.0-beta.3
+  dice_bear: ^2.0.0-beta.4
 ```
 
 Run `flutter pub get`.

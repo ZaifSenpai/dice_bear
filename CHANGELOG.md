@@ -1,3 +1,7 @@
+## 2.0.0-beta.4
+* Replaced the MIT NON-AI license with the standard MIT license.
+* Updated Flutter imports to avoid deprecated Material library imports.
+
 ## 2.0.0-beta.3
 * Updated the README and playground for the DiceBear 11.x API.
 * Displayed raw responses automatically using the same response as the preview.
