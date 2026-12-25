@@ -1,58 +1,62 @@
 # dice_bear
 
-A Flutter wrapper for the [DiceBear 11.x HTTP API](https://www.dicebear.com/integrations/http-api/). Create avatar URLs, fetch images or JSON, and display SVG or raster images.
+A Flutter package for creating and rendering avatars with the [DiceBear 11.x HTTP API](https://www.dicebear.com/integrations/http-api/). Build a typed request, render it directly, or fetch image bytes and JSON.
 
-The package supports the 69 styles in its DiceBear 11.x schema snapshot, captured on December 21, 2026. It requires Dart 3.9 and Flutter 3.35 or later.
+## Features
+
+- Typed request and core options.
+- 69 concrete DiceBear styles, with generated typed options for each style.
+- SVG, PNG, JPEG, WebP, AVIF, and JSON endpoints.
+- Validated ranges, colors, variants, and style-specific options.
+- Fetch helpers with injectable HTTP clients and explicit HTTP errors.
+
+## Requirements
+
+The package requires Dart 3.9 and Flutter 3.35 or later. The Material UI quick-start example below uses the standalone `material_ui` package, which requires Flutter 3.47 and Dart 3.13 or later; `material_ui` is not a dependency of `dice_bear`.
 
 ## Installation
 
-```yaml
-dependencies:
-  dice_bear: ^2.0.0-beta.4
+Add the package to your Flutter project:
+
+```sh
+flutter pub add dice_bear
 ```
 
-Run `flutter pub get`.
+To use the Material UI widgets in the quick-start example, add the UI package too:
 
-Android applications must declare internet access in `android/app/src/main/AndroidManifest.xml`:  
+```sh
+flutter pub add material_ui
+```
+
+Android apps must allow network access. Ensure `android/app/src/main/AndroidManifest.xml` contains:
 
 ```xml
 <uses-permission android:name="android.permission.INTERNET" />
 ```
 
-## Usage
+## Quick start
 
-Replace a Flutter app's `lib/main.dart` with this example:
+Create a request and render it with `toImage()`:
 
 ```dart
 import 'package:dice_bear/dice_bear.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
-void main() => runApp(const MaterialApp(home: AvatarExample()));
+void main() => runApp(const MaterialApp(home: AvatarPage()));
 
-class AvatarExample extends StatelessWidget {
-  const AvatarExample({super.key});
+class AvatarPage extends StatelessWidget {
+  const AvatarPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final request = DiceBearRequest<DiceBearPixelArtOptions>(
-      style: DiceBearStyle.pixelArt,
-      coreOptions: DiceBearCoreOptions(
-        seed: 'Ada',
-        size: 128,
-        scale: const DiceBearRange.value(1),
-        backgroundColor: ['b6e3f4', 'c0aede'],
-        backgroundColorFill: [DiceBearFill.linear],
-      ),
-      styleOptions: DiceBearPixelArtOptions(
-        hairVariant: DiceBearVariants(['long01', 'short01']),
-        accessoriesProbability: 50,
-        hairColor: ['724133'],
-      ),
+    final avatar = DiceBearRequest<DiceBearStyleOptions>(
+      style: DiceBearStyle.adventurer,
+      coreOptions: DiceBearCoreOptions(seed: 'Ada'),
     );
 
     return Scaffold(
       body: Center(
-        child: request.toImage(
+        child: avatar.toImage(
           width: 128,
           height: 128,
           semanticsLabel: "Ada's avatar",
@@ -63,13 +67,70 @@ class AvatarExample extends StatelessWidget {
 }
 ```
 
-Use `request.uri` to obtain the URL, or call `await request.fetchBytes()` from an asynchronous function to fetch image bytes. Network and HTTP errors should be handled by the calling application.
+`toImage()` makes a network image widget; it does not fetch bytes through `fetchBytes()`. Use `request.uri` when you need the URL without rendering an image.
 
-For weighted variants, use `DiceBearVariants.weighted({'long01': 4, 'short01': 1})`. Use `DiceBearRange.between(min, max)` for seed-selected ranges. Numeric bounds, colors, and style-specific variant names are validated when generating query parameters.
+## Configure a request
 
-Every concrete `DiceBearStyle` has a corresponding options class. Typed options must match the request style; passing options for another style throws an `ArgumentError`. `DiceBearStyle.random` is resolved once per request and cannot be combined with typed options.
+`DiceBearRequest<T>` accepts a required `style`, an optional `format` (SVG by default), optional `coreOptions`, and optional matching `styleOptions`. The style options type `T` should be the generated class for the requested style.
 
-To pass a newer or custom API option not in the snapshot, use `DiceBearRawStyleOptions`. Raw options validate supported value shapes but do not validate names or allowed values:
+```dart
+final request = DiceBearRequest<DiceBearPixelArtOptions>(
+  style: DiceBearStyle.pixelArt,
+  format: DiceBearFormat.svg,
+  coreOptions: DiceBearCoreOptions(
+    seed: 'Ada',
+    size: 128,
+    scale: const DiceBearRange.value(1),
+    backgroundColor: ['b6e3f4', 'c0aede'],
+    backgroundColorFill: [DiceBearFill.linear],
+  ),
+  styleOptions: DiceBearPixelArtOptions(
+    hairVariant: DiceBearVariants(['long01', 'short01']),
+    hairColor: ['724133'],
+    accessoriesProbability: 50,
+  ),
+);
+```
+
+### Core options
+
+Every option is optional. `null` values are omitted from the request. Values and bounds are validated when query parameters or the request URI are generated.
+
+| `DiceBearCoreOptions` parameter | Type | Meaning |
+| --- | --- | --- |
+| `seed` | `String?` | Input used to generate a repeatable avatar. |
+| `size` | `int?` | Requested output size in pixels. |
+| `flip` | `List<DiceBearFlip>?` | Allowed flip directions: `none`, `horizontal`, `vertical`, or `both`. |
+| `scale` | `DiceBearRange?` | Avatar scale; `1` is the original size. |
+| `borderRadius` | `DiceBearRange?` | Corner radius as a percentage. |
+| `rotate` | `DiceBearRange?` | Rotation in degrees. |
+| `translateX`, `translateY` | `DiceBearRange?` | Horizontal and vertical translation percentages. |
+| `backgroundColor` | `List<String>?` | Hex color palette. Supports 3, 4, 6, or 8 hex digits, with an optional `#`. |
+| `backgroundColorFill` | `List<DiceBearFill>?` | Fill type: `solid`, `linear`, or `radial`. |
+| `backgroundColorFillStops` | `DiceBearRange?` | Number of gradient stops. |
+| `backgroundColorAngle` | `DiceBearRange?` | Gradient angle in degrees. |
+| `backgroundColorOrder` | `DiceBearColorOrder?` | Palette ordering: `random` or `fixed`. |
+| `tags` | `List<String>?` | Tags used to filter style variants. |
+| `animation` | `bool?` | Whether supported animations are enabled. |
+| `animationSpeed` | `DiceBearRange?` | Animation speed multiplier. |
+| `animationDelay` | `DiceBearRange?` | Animation start offset in seconds. |
+| `animationRespectReducedMotion` | `bool?` | Whether animation respects reduced-motion preferences. |
+
+Use `DiceBearRange.value(value)` for a fixed numeric value or `DiceBearRange.between(min, max)` for a seed-selected inclusive range. The schema validates each option's supported range.
+
+`DiceBearVariants(values)` selects among variants. For weighted selection, use `DiceBearVariants.weighted({'long01': 4, 'short01': 1})`. Color palettes are lists of hex strings; style-specific fill, stop, angle, and order options are available where the style schema supports them.
+
+`DiceBearCoreOptions.fromColor(color)` converts a Flutter `Color` to a DiceBear hex color list, preserving transparency.
+
+### Styles and style-specific options
+
+The package includes 69 concrete styles: `adventurer`, `adventurerNeutral`, `avataaars`, `avataaarsNeutral`, `bears`, `bigEars`, `bigEarsNeutral`, `bigSmile`, `blobs`, `bottts`, `botttsNeutral`, `cameo`, `cats`, `clay`, `constellation`, `critters`, `croodles`, `croodlesNeutral`, `cutouts`, `disco`, `dogs`, `dylan`, `funEmoji`, `gaze`, `gaze3d`, `glass`, `glyphs`, `icons`, `identicon`, `initialFace`, `initials`, `jonna`, `jonnaKids`, `landscape`, `lineFace`, `loops`, `lorelei`, `loreleiNeutral`, `marbles`, `micah`, `miniavs`, `moods`, `notionists`, `notionistsNeutral`, `openPeeps`, `patchwork`, `personas`, `pixelArt`, `pixelArtNeutral`, `pixelbot`, `planets`, `rings`, `shadows`, `shapeFace`, `shapeGrid`, `shapes`, `skyline`, `slice`, `sprouts`, `squircles`, `stack`, `stripes`, `thumbs`, `toonHead`, `triangles`, `voxelArt`, `voxelBot`, `waves`, and `weave`.
+
+Each concrete style has a generated options class named `DiceBear<Style>Options`, such as `DiceBearAdventurerOptions` or `DiceBearPixelArtOptions`. Constructor parameters and their types are style-specific; see the generated [style options API reference](https://pub.dev/documentation/dice_bear/2.0.0-beta.4/dice_bear/) or the [export list](lib/src/style_options.dart). Pass options for the same style as `style`; a mismatch throws `ArgumentError`.
+
+`DiceBearStyle.random` resolves to one concrete style when the request is created. The selected style remains stable for that request. Do not pass a typed style options object with `DiceBearStyle.random`, because its style cannot be inferred before resolution.
+
+For an option not represented in the generated schema, use `DiceBearRawStyleOptions`. It checks supported value shapes but does not verify option names or values against a style schema:
 
 ```dart
 final request = DiceBearRequest<DiceBearRawStyleOptions>(
@@ -80,21 +141,53 @@ final request = DiceBearRequest<DiceBearRawStyleOptions>(
 );
 ```
 
-## Formats and animation
+## Output formats
 
-Select `DiceBearFormat.svg`, `png`, `jpg`, `webp`, `avif`, or `json`. Use `fetchBytes()` for image formats and `fetchJson()` for JSON. Raster responses are capped at 256 × 256 pixels by the public API.
+`DiceBearFormat` supports `svg`, `png`, `jpg`, `webp`, `avif`, and `json`. The public API caps raster responses at 256 × 256 pixels.
 
-Raster previews from `toImage()` depend on Flutter's platform image decoder; AVIF may require a separate decoder. The playground uses `flutter_avif` for AVIF previews.
+`request.toImage()` renders SVG with `flutter_svg` and raster formats with Flutter's `Image.network`. AVIF decoding depends on the platform image decoder; add a compatible AVIF decoder if your target does not support it. `toImage()` throws `StateError` for JSON because JSON is not an image format.
 
-Set `animation`, `animationSpeed`, `animationDelay`, and `animationRespectReducedMotion` in `DiceBearCoreOptions`. Animated styles also expose their individual animation controls. Only SVG output can animate; actual playback depends on the SVG renderer and platform.
+Only SVG output can contain animation. Playback depends on the SVG renderer and platform.
 
-The public API does not support `idRandomization`, `fontFamily`, `fontWeight`, or `title`. See the [HTTP API documentation](https://www.dicebear.com/integrations/http-api/) for details, rate limits, and self-hosting.
+## Fetch image bytes or JSON
 
-Run the [playground](example/) to explore styles and inspect generated requests.
+Fetch image bytes from an asynchronous function:
+
+```dart
+final bytes = await request.fetchBytes();
+```
+
+For JSON, create the request with `format: DiceBearFormat.json` and call `fetchJson()`:
+
+```dart
+final jsonRequest = DiceBearRequest<DiceBearStyleOptions>(
+  style: DiceBearStyle.adventurer,
+  format: DiceBearFormat.json,
+  coreOptions: DiceBearCoreOptions(seed: 'Ada'),
+);
+final avatarJson = await jsonRequest.fetchJson();
+final svg = avatarJson['svg'] as String;
+```
+
+`fetchJson()` returns the decoded JSON object; use the `svg` entry when you need the SVG source. Render that SVG with `flutter_svg` if desired.
+
+Both fetch methods accept an optional `http.Client`. The request closes the client it creates internally, but does not close a client supplied by the caller. Non-successful responses throw `DiceBearHttpException`, which exposes the requested URI, status code, and response body. `fetchBytes()` rejects JSON requests, and `fetchJson()` rejects non-JSON requests.
+
+## Example app
+
+The [`example/`](example/) directory contains a playground for trying styles, formats, and options. Run it with:
+
+```sh
+cd example
+flutter pub get
+flutter run
+```
+
+The playground uses the public API and requires network access.
 
 ## Migrating from 1.x
 
-Version ^2.0.0 targets DiceBear 11.x and includes breaking changes:
+Version 2.0 targets DiceBear 11.x and contains breaking changes:
 
 | 1.x | 2.0 |
 | --- | --- |
@@ -105,15 +198,17 @@ Version ^2.0.0 targets DiceBear 11.x and includes breaking changes:
 | `hair: ['long01']` | `hairVariant: DiceBearVariants(['long01'])` |
 | `backgroundRotation` | `backgroundColorAngle` |
 
-Style option names and allowed variants also changed; use each style’s 11.x options class. Core and style option constructors are no longer `const` because they copy mutable inputs. Unsupported v9 parameters such as `clip` and `randomizeIds` were removed. The deprecated `DiceBearBuilder` converts its legacy scale, radius, and flip arguments to 11.x equivalents.
+Use the generated 11.x style options classes because option names and allowed values changed. Unsupported v9 parameters such as `clip` and `randomizeIds` were removed. `DiceBearBuilder` remains available as a deprecated compatibility wrapper; its scale, radius, and flip values are translated to 11.x equivalents.
 
 ## Privacy and licenses
 
-Requests, including seeds and options, are sent to DiceBear’s public service. Avoid putting sensitive data in a seed. DiceBear styles have different licenses and may require attribution; review the [style licenses](https://www.dicebear.com/licenses/) before use.
+Seeds and options are sent to DiceBear's public service when the request is fetched or rendered. Avoid including sensitive information in a seed. DiceBear styles may have separate licenses or attribution requirements; check the [DiceBear style licenses](https://www.dicebear.com/licenses/).
 
-## Maintaining style models
+This package is distributed under the MIT license.
 
-`tool/dicebear_11_options.json` is the captured `/11.x/<style>/options.json` catalog. After updating the snapshot from DiceBear’s public metadata endpoints, regenerate and format the models:
+## Maintaining generated style models
+
+`tool/dicebear_11_options.json` is the captured `/11.x/<style>/options.json` catalog. After updating the snapshot from DiceBear's public metadata endpoints, regenerate and format the models:
 
 ```sh
 dart run tool/generate_styles.dart
