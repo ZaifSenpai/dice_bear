@@ -173,12 +173,12 @@ final svg = avatarJson['svg'] as String;
 
 Both fetch methods accept an optional `http.Client`. The request closes the client it creates internally, but does not close a client supplied by the caller. Non-successful responses throw `DiceBearHttpException`, which exposes the requested URI, status code, and response body. `fetchBytes()` rejects JSON requests, and `fetchJson()` rejects non-JSON requests.
 
-## Example app
+## Demo app
 
-The [`example/`](example/) directory contains a playground for trying styles, formats, and options. Run it with:
+The [`demo/`](demo/) directory (available in full source) contains a playground for trying styles, formats, and options. Run it with:
 
 ```sh
-cd example
+cd demo
 flutter pub get
 flutter run
 ```
