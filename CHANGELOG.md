@@ -1,3 +1,8 @@
+## 2.0.1
+* Renamed `example` project to `demo` and added it to `.pubignore`
+* Created new simple `example` project
+* Updated deprecated dependency imports
+
 ## 2.0.0
 
 ### Breaking changes
