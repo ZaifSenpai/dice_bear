@@ -1,398 +1,391 @@
+import 'dart:convert';
+import 'dart:io';
+
 import 'package:dice_bear/dice_bear.dart';
+import 'package:dice_bear/src/options.dart' show serializeDiceBearOptions;
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 void main() {
-  group('DiceBearCoreOptions', () {
-    test('serializes booleans and arrays for v9 query format', () {
+  group('DiceBear 11.x contract', () {
+    final schemas =
+        jsonDecode(File('tool/dicebear_11_options.json').readAsStringSync())
+            as Map<String, dynamic>;
+
+    test('routes every catalog style to its 11.x endpoint', () {
+      final styles = DiceBearStyle.values
+          .where((style) => style != DiceBearStyle.random)
+          .toList();
+      expect(styles.map((style) => style.value).toSet(), schemas.keys.toSet());
+      for (final style in styles) {
+        expect(
+          DiceBearRequest<DiceBearRawStyleOptions>(style: style).uri.path,
+          '/11.x/${style.value}/svg',
+        );
+      }
+    });
+
+    test('serializes a valid value for every published option', () {
+      for (final style in DiceBearStyle.values.skip(1)) {
+        final schema = schemas[style.value] as Map<String, dynamic>;
+        for (final entry in schema.entries) {
+          final descriptor = entry.value as Map<String, dynamic>;
+          final value = _exampleValue(entry.key, descriptor);
+          final result = serializeDiceBearOptions(style, {entry.key: value});
+          expect(
+            result,
+            contains(entry.key),
+            reason: '${style.value}:${entry.key}',
+          );
+        }
+      }
+    });
+
+    test('serializes core, ranges, gradients, tags and animation', () {
+      final options = DiceBearCoreOptions(
+        seed: 'Ada & Bob',
+        size: 4096,
+        flip: [DiceBearFlip.horizontal, DiceBearFlip.vertical],
+        scale: const DiceBearRange.between(0.5, 1.5),
+        borderRadius: const DiceBearRange.value(50),
+        rotate: const DiceBearRange.value(-360),
+        translateX: const DiceBearRange.value(-1000),
+        backgroundColor: ['#abc', '11223380'],
+        backgroundColorFill: [DiceBearFill.linear],
+        backgroundColorFillStops: const DiceBearRange.value(2),
+        backgroundColorAngle: const DiceBearRange.between(-45, 45),
+        backgroundColorOrder: DiceBearColorOrder.fixed,
+        tags: ['hairLength:long', '!facialHair'],
+        animation: true,
+        animationSpeed: const DiceBearRange.value(0.5),
+        animationDelay: const DiceBearRange.between(0, 3),
+        animationRespectReducedMotion: false,
+      );
       final request = DiceBearRequest<DiceBearRawStyleOptions>(
         style: DiceBearStyle.pixelArt,
-        format: DiceBearFormat.svg,
-        coreOptions: const DiceBearCoreOptions(
-          seed: 'John',
-          flip: true,
-          backgroundColor: ['b6e3f4', 'c0aede'],
-          backgroundType: [DiceBearBackgroundType.gradientLinear],
-          backgroundRotation: [0, 180],
-          clip: false,
-        ),
+        coreOptions: options,
       );
-
-      final uri = request.uri.toString();
-      expect(uri, contains('/9.x/pixel-art/svg'));
-      expect(uri, contains('seed=John'));
-      expect(uri, contains('flip=true'));
-      expect(uri, contains('backgroundColor=b6e3f4%2Cc0aede'));
-      expect(uri, contains('backgroundType=gradientLinear'));
-      expect(uri, contains('backgroundRotation=0%2C180'));
-      expect(uri, contains('clip=false'));
-    });
-
-    test('rejects invalid core ranges', () {
-      expect(
-        () => const DiceBearCoreOptions(scale: 300).toQueryParameters(),
-        throwsArgumentError,
-      );
-      expect(
-        () => const DiceBearCoreOptions(backgroundRotation: [10]).toQueryParameters(),
-        throwsArgumentError,
-      );
-      expect(
-        () => const DiceBearCoreOptions(backgroundColor: ['#ffffff']).toQueryParameters(),
-        throwsArgumentError,
-      );
-    });
-
-    test('fromColor strips alpha and serializes as lower-case hex', () {
-      final values = DiceBearCoreOptions.fromColor(const Color(0x80AABBCC));
-      expect(values, ['aabbcc']);
-    });
-  });
-
-  group('Style option typing', () {
-    test('pixel-art options serialize supported fields', () {
-      const options = DiceBearPixelArtOptions(
-        accessories: ['variant01', 'variant02'],
-        accessoriesProbability: 50,
-        glassesProbability: 100,
-        hatProbability: 0,
-      );
-
-      final query = options.toQueryParameters();
-      expect(query['accessories'], 'variant01,variant02');
-      expect(query['accessoriesProbability'], '50');
-      expect(query['glassesProbability'], '100');
-      expect(query['hatProbability'], '0');
-    });
-
-    test('toon-head options serialize probabilities', () {
-      const options = DiceBearToonHeadOptions(
-        beardProbability: 40,
-        hairProbability: 90,
-        rearHairProbability: 10,
-      );
-
-      final query = options.toQueryParameters();
-      expect(query['beardProbability'], '40');
-      expect(query['hairProbability'], '90');
-      expect(query['rearHairProbability'], '10');
-    });
-
-    test('pixel-art validates accessories and beard allowed values', () {
-      const valid = DiceBearPixelArtOptions(
-        accessories: ['variant01', 'variant04'],
-        beard: ['variant01', 'variant08'],
-      );
-
-      expect(valid.toQueryParameters()['accessories'], 'variant01,variant04');
-      expect(valid.toQueryParameters()['beard'], 'variant01,variant08');
-
-      const invalidAccessories = DiceBearPixelArtOptions(
-        accessories: ['unknown'],
-      );
-
-      const invalidBeard = DiceBearPixelArtOptions(
-        beard: ['variant99'],
-      );
-
-      expect(() => invalidAccessories.toQueryParameters(), throwsArgumentError);
-      expect(() => invalidBeard.toQueryParameters(), throwsArgumentError);
-    });
-
-    test('avataaars validates accessories allowed values', () {
-      const valid = DiceBearAvataaarsOptions(
-        accessories: ['sunglasses', 'eyepatch'],
-      );
-
-      expect(valid.toQueryParameters()['accessories'], 'sunglasses,eyepatch');
-
-      const invalid = DiceBearAvataaarsOptions(
-        accessories: ['not-real'],
-      );
-
-      expect(() => invalid.toQueryParameters(), throwsArgumentError);
-    });
-
-    test('list and color validation rejects malformed values', () {
-      const invalidColor = DiceBearPixelArtOptions(
-        accessoriesColor: ['#fff000'],
-      );
-
-      const invalidCommaItem = DiceBearRawStyleOptions({
-        'hair': ['long01,long02'],
+      expect(request.uri.queryParameters, {
+        'seed': 'Ada & Bob',
+        'size': '4096',
+        'flip': 'horizontal,vertical',
+        'scale': '0.5,1.5',
+        'borderRadius': '50',
+        'rotate': '-360',
+        'translateX': '-1000',
+        'backgroundColor': '#abc,11223380',
+        'backgroundColorFill': 'linear',
+        'backgroundColorFillStops': '2',
+        'backgroundColorAngle': '-45,45',
+        'backgroundColorOrder': 'fixed',
+        'tags': 'hairLength:long,!facialHair',
+        'animation': 'true',
+        'animationSpeed': '0.5',
+        'animationDelay': '0,3',
+        'animationRespectReducedMotion': 'false',
       });
-
-      expect(() => invalidColor.toQueryParameters(), throwsArgumentError);
-      expect(() => invalidCommaItem.toQueryParameters(), throwsArgumentError);
     });
 
-    test('central serializer validation applies to other style classes', () {
-      const invalidPersonas = DiceBearPersonasOptions(
-        clothingColor: ['#11aa22'],
+    test('serializes weighted variants and style-specific color options', () {
+      final options = DiceBearPixelArtOptions(
+        hairVariant: DiceBearVariants.weighted({'long01': 4, 'short01': 1}),
+        accessoriesVariant: DiceBearVariants(['variant01', 'variant04']),
+        accessoriesProbability: 50,
+        hairColor: ['ff5733'],
+        hairColorFill: ['linear'],
+        hairColorFillStops: const DiceBearRange.between(2, 4),
+        hairColorOrder: 'fixed',
       );
-
-      const invalidRings = DiceBearRingsOptions(
-        ring: [''],
-      );
-
-      const validShapes = DiceBearShapesOptions(
-        shape1: ['ellipse'],
-        shape1Color: ['0a5b83'],
-      );
-
-      expect(() => invalidPersonas.toQueryParameters(), throwsArgumentError);
-      expect(() => invalidRings.toQueryParameters(), throwsArgumentError);
-      expect(validShapes.toQueryParameters()['shape1Color'], '0a5b83');
+      expect(options.toQueryParameters(), {
+        'hairVariant': 'long01:4,short01:1',
+        'accessoriesVariant': 'variant01,variant04',
+        'accessoriesProbability': '50',
+        'hairColor': 'ff5733',
+        'hairColorFill': 'linear',
+        'hairColorFillStops': '2,4',
+        'hairColorOrder': 'fixed',
+      });
     });
 
-    test('additional style classes enforce strict list and color validation', () {
-      const validBottts = DiceBearBotttsOptions(
-        baseColor: ['00897b'],
-        eyes: ['bulging'],
-      );
-
-      const invalidThumbs = DiceBearThumbsOptions(
-        mouthColor: ['#123456'],
-      );
-
-      const invalidToonHead = DiceBearToonHeadOptions(
-        hair: ['short,medium'],
-      );
-
-      expect(validBottts.toQueryParameters()['baseColor'], '00897b');
-      expect(() => invalidThumbs.toQueryParameters(), throwsArgumentError);
-      expect(() => invalidToonHead.toQueryParameters(), throwsArgumentError);
-    });
-
-    test('range-array options require exactly two values', () {
-      const validShapes = DiceBearShapesOptions(
-        shape1OffsetX: [-65, 65],
-      );
-
-      const invalidGlass = DiceBearGlassOptions(
-        shape1Rotation: [45],
-      );
-
-      const invalidRings = DiceBearRingsOptions(
-        ringRotation: [0, 120, 240],
-      );
-
-      expect(validShapes.toQueryParameters()['shape1OffsetX'], '-65,65');
-      expect(() => invalidGlass.toQueryParameters(), throwsArgumentError);
-      expect(() => invalidRings.toQueryParameters(), throwsArgumentError);
-    });
-  });
-
-  group('Format and style routing', () {
-    test('all format path mappings are correct', () {
-      const expectedPathByFormat = <DiceBearFormat, String>{
-        DiceBearFormat.svg: '/9.x/bottts/svg',
-        DiceBearFormat.png: '/9.x/bottts/png',
-        DiceBearFormat.jpg: '/9.x/bottts/jpg',
-        DiceBearFormat.webp: '/9.x/bottts/webp',
-        DiceBearFormat.avif: '/9.x/bottts/avif',
-        DiceBearFormat.json: '/9.x/bottts/json',
-      };
-
-      for (final entry in expectedPathByFormat.entries) {
-        final request = DiceBearRequest<DiceBearRawStyleOptions>(
-          style: DiceBearStyle.bottts,
-          format: entry.key,
-          coreOptions: const DiceBearCoreOptions(seed: 'format-check'),
-        );
-
-        expect(request.uri.path, entry.value);
-      }
-    });
-
-    test('all style path mappings are correct', () {
-      const expectedPathByStyle = <DiceBearStyle, String>{
-        DiceBearStyle.adventurer: '/9.x/adventurer/svg',
-        DiceBearStyle.adventurerNeutral: '/9.x/adventurer-neutral/svg',
-        DiceBearStyle.avataaars: '/9.x/avataaars/svg',
-        DiceBearStyle.avataaarsNeutral: '/9.x/avataaars-neutral/svg',
-        DiceBearStyle.bigEars: '/9.x/big-ears/svg',
-        DiceBearStyle.bigEarsNeutral: '/9.x/big-ears-neutral/svg',
-        DiceBearStyle.bigSmile: '/9.x/big-smile/svg',
-        DiceBearStyle.bottts: '/9.x/bottts/svg',
-        DiceBearStyle.botttsNeutral: '/9.x/bottts-neutral/svg',
-        DiceBearStyle.croodles: '/9.x/croodles/svg',
-        DiceBearStyle.croodlesNeutral: '/9.x/croodles-neutral/svg',
-        DiceBearStyle.dylan: '/9.x/dylan/svg',
-        DiceBearStyle.funEmoji: '/9.x/fun-emoji/svg',
-        DiceBearStyle.glass: '/9.x/glass/svg',
-        DiceBearStyle.icons: '/9.x/icons/svg',
-        DiceBearStyle.identicon: '/9.x/identicon/svg',
-        DiceBearStyle.initials: '/9.x/initials/svg',
-        DiceBearStyle.lorelei: '/9.x/lorelei/svg',
-        DiceBearStyle.loreleiNeutral: '/9.x/lorelei-neutral/svg',
-        DiceBearStyle.micah: '/9.x/micah/svg',
-        DiceBearStyle.miniavs: '/9.x/miniavs/svg',
-        DiceBearStyle.notionists: '/9.x/notionists/svg',
-        DiceBearStyle.notionistsNeutral: '/9.x/notionists-neutral/svg',
-        DiceBearStyle.openPeeps: '/9.x/open-peeps/svg',
-        DiceBearStyle.personas: '/9.x/personas/svg',
-        DiceBearStyle.pixelArt: '/9.x/pixel-art/svg',
-        DiceBearStyle.pixelArtNeutral: '/9.x/pixel-art-neutral/svg',
-        DiceBearStyle.rings: '/9.x/rings/svg',
-        DiceBearStyle.shapes: '/9.x/shapes/svg',
-        DiceBearStyle.thumbs: '/9.x/thumbs/svg',
-        DiceBearStyle.toonHead: '/9.x/toon-head/svg',
-      };
-
-      for (final entry in expectedPathByStyle.entries) {
-        final request = DiceBearRequest<DiceBearRawStyleOptions>(
-          style: entry.key,
-          coreOptions: const DiceBearCoreOptions(seed: 'style-check'),
-        );
-
-        expect(request.uri.path, entry.value);
-      }
-    });
-
-    test('builds json endpoint for metadata', () {
-      final request = DiceBearRequest<DiceBearRawStyleOptions>(
-        style: DiceBearStyle.toonHead,
-        format: DiceBearFormat.json,
-        coreOptions: const DiceBearCoreOptions(seed: 'meta-seed'),
-      );
-
-      expect(request.uri.path, '/9.x/toon-head/json');
-    });
-
-    test('query parameters are deterministic and sorted by key', () {
-      final request = DiceBearRequest<DiceBearRawStyleOptions>(
-        style: DiceBearStyle.pixelArt,
-        coreOptions: const DiceBearCoreOptions(seed: 's', flip: true, scale: 120),
-        styleOptions: const DiceBearRawStyleOptions({
-          'zzz': 1,
-          'aaa': 2,
-        }),
-      );
-
-      expect(request.queryParameters.keys.toList(), ['aaa', 'flip', 'scale', 'seed', 'zzz']);
-      expect(request.uri.query, 'aaa=2&flip=true&scale=120&seed=s&zzz=1');
-    });
-
-    test('uri includes merged core and typed style parameters', () {
+    test('keeps list separators literal while encoding scalar seeds', () {
       final request = DiceBearRequest<DiceBearPixelArtOptions>(
         style: DiceBearStyle.pixelArt,
-        format: DiceBearFormat.svg,
-        coreOptions: const DiceBearCoreOptions(
-          seed: 'merge-check',
-          size: 128,
-          backgroundColor: ['b6e3f4'],
+        coreOptions: DiceBearCoreOptions(
+          seed: 'Ada,Bob & Eve',
+          scale: const DiceBearRange.between(0.5, 1.5),
+          backgroundColor: ['abc', 'def'],
         ),
-        styleOptions: const DiceBearPixelArtOptions(
-          accessories: ['variant01', 'variant03'],
-          accessoriesProbability: 70,
-          beard: ['variant02'],
+        styleOptions: DiceBearPixelArtOptions(
+          hairVariant: DiceBearVariants.weighted({'long01': 4, 'short01': 1}),
         ),
       );
-
-      expect(request.uri.path, '/9.x/pixel-art/svg');
-      expect(request.uri.queryParameters['seed'], 'merge-check');
-      expect(request.uri.queryParameters['size'], '128');
-      expect(request.uri.queryParameters['backgroundColor'], 'b6e3f4');
-      expect(request.uri.queryParameters['accessories'], 'variant01,variant03');
-      expect(request.uri.queryParameters['accessoriesProbability'], '70');
-      expect(request.uri.queryParameters['beard'], 'variant02');
+      final url = request.uri.toString();
+      expect(url, contains('seed=Ada%2CBob+%26+Eve'));
+      expect(url, contains('scale=0.5,1.5'));
+      expect(url, contains('backgroundColor=abc,def'));
+      expect(url, contains('hairVariant=long01%3A4,short01%3A1'));
+      expect(request.uri.queryParameters['seed'], 'Ada,Bob & Eve');
     });
 
-    test('random style resolves to concrete style path', () {
-      final request = DiceBearRequest<DiceBearRawStyleOptions>(
-        style: DiceBearStyle.random,
-        coreOptions: const DiceBearCoreOptions(seed: 'random-check'),
+    test('validates ranges, variant values, colors and enum fields', () {
+      expect(
+        () => DiceBearCoreOptions(
+          scale: const DiceBearRange.value(10.1),
+        ).toQueryParameters(),
+        throwsArgumentError,
       );
-
-      expect(request.uri.path, startsWith('/9.x/'));
-      expect(request.uri.path, endsWith('/svg'));
-      expect(request.uri.path.contains('/random/'), isFalse);
+      expect(
+        () => DiceBearCoreOptions(size: 4097).toQueryParameters(),
+        throwsArgumentError,
+      );
+      expect(
+        () => DiceBearCoreOptions(
+          rotate: const DiceBearRange.between(2, 1),
+        ).toQueryParameters(),
+        throwsArgumentError,
+      );
+      expect(
+        () => DiceBearCoreOptions(
+          backgroundColorFillStops: const DiceBearRange.value(2.5),
+        ).toQueryParameters(),
+        throwsArgumentError,
+      );
+      expect(
+        () => DiceBearPixelArtOptions(
+          mouthVariant: DiceBearVariants(['variant03']),
+        ).toQueryParameters(),
+        throwsArgumentError,
+      );
+      expect(
+        () => DiceBearPixelArtOptions(
+          hairColorFill: ['gradientLinear'],
+        ).toQueryParameters(),
+        throwsArgumentError,
+      );
+      expect(
+        () => DiceBearPixelArtOptions(hairColor: ['xyz']).toQueryParameters(),
+        throwsArgumentError,
+      );
+      expect(
+        () => DiceBearPixelArtOptions(
+          hairVariant: DiceBearVariants.weighted({'short01': -1}),
+        ).toQueryParameters(),
+        throwsArgumentError,
+      );
     });
 
-    test('legacy DiceBearBuilder builds v9 style url', () {
-      final avatar = DiceBearBuilder(
-        sprite: DiceBearStyle.toonHead,
-        seed: 'legacy-builder',
-        size: 96,
-        scale: 110,
-        rotate: 20,
-      ).build();
-
-      expect(avatar.svgUri.path, '/9.x/toon-head/svg');
-      expect(avatar.svgUri.queryParameters['seed'], 'legacy-builder');
-      expect(avatar.svgUri.queryParameters['size'], '96');
-      expect(avatar.svgUri.queryParameters['scale'], '110');
-      expect(avatar.svgUri.queryParameters['rotate'], '20');
+    test('preserves transparency when converting Flutter colors', () {
+      expect(DiceBearCoreOptions.fromColor(const Color(0x80aabbcc)), [
+        'aabbcc80',
+      ]);
+      expect(DiceBearCoreOptions.fromColor(const Color(0xffaabbcc)), [
+        'aabbcc',
+      ]);
     });
 
-    test('fetchBytes rejects json format before making network call', () async {
-      final request = DiceBearRequest<DiceBearRawStyleOptions>(
-        style: DiceBearStyle.bottts,
+    test('copies mutable option inputs', () {
+      final colors = ['abcdef'];
+      final variants = ['long01'];
+      final options = DiceBearPixelArtOptions(
+        hairColor: colors,
+        hairVariant: DiceBearVariants(variants),
+      );
+      colors[0] = '000000';
+      variants[0] = 'short01';
+      expect(options.toQueryParameters()['hairColor'], 'abcdef');
+      expect(options.toQueryParameters()['hairVariant'], 'long01');
+      expect(() => options.hairColor!.add('000000'), throwsUnsupportedError);
+    });
+  });
+
+  group('Requests', () {
+    test('renders images and rejects JSON widgets', () {
+      final svg = DiceBearRequest<DiceBearRawStyleOptions>(
+        style: DiceBearStyle.bears,
+      );
+      final png = DiceBearRequest<DiceBearRawStyleOptions>(
+        style: DiceBearStyle.bears,
+        format: DiceBearFormat.png,
+      );
+      final json = DiceBearRequest<DiceBearRawStyleOptions>(
+        style: DiceBearStyle.bears,
         format: DiceBearFormat.json,
       );
-
-      await expectLater(request.fetchBytes(), throwsStateError);
+      expect(svg.toImage(semanticsLabel: 'Avatar'), isA<SvgPicture>());
+      expect(png.toImage(semanticsLabel: 'Avatar'), isA<Image>());
+      expect(json.toImage, throwsStateError);
     });
 
-    test('fetchJson rejects non-json format before making network call', () async {
+    test('resolves random style once per request', () {
       final request = DiceBearRequest<DiceBearRawStyleOptions>(
-        style: DiceBearStyle.bottts,
-        format: DiceBearFormat.svg,
+        style: DiceBearStyle.random,
       );
-
-      await expectLater(request.fetchJson(), throwsStateError);
+      final path = request.uri.path;
+      for (var i = 0; i < 50; i++) {
+        expect(request.uri.path, path);
+      }
+      expect(path, isNot(contains('/random/')));
     });
 
-    test('raw style options reject unsupported query value types', () {
-      const options = DiceBearRawStyleOptions({
-        'invalid': {
-          'nested': 'map',
-        },
-      });
+    test('rejects mismatched style options', () {
+      expect(
+        () => DiceBearRequest<DiceBearPixelArtOptions>(
+          style: DiceBearStyle.adventurer,
+          styleOptions: DiceBearPixelArtOptions(),
+        ),
+        throwsArgumentError,
+      );
+      expect(
+        () => DiceBearRequest<DiceBearPixelArtOptions>(
+          style: DiceBearStyle.random,
+          styleOptions: DiceBearPixelArtOptions(),
+        ),
+        throwsArgumentError,
+      );
+    });
 
+    test('rejects duplicate core and raw parameters', () {
+      final request = DiceBearRequest<DiceBearRawStyleOptions>(
+        style: DiceBearStyle.bears,
+        coreOptions: DiceBearCoreOptions(seed: 'first'),
+        styleOptions: DiceBearRawStyleOptions({'seed': 'second'}),
+      );
+      expect(() => request.uri, throwsArgumentError);
+    });
+
+    test('rejects unsupported raw values', () {
+      final options = DiceBearRawStyleOptions({
+        'unsupported': {'nested': 'value'},
+      });
       expect(() => options.toQueryParameters(), throwsArgumentError);
     });
 
-    test('all typed style option classes serialize safely', () {
-      const options = <DiceBearStyleOptions>[
-        DiceBearRawStyleOptions({}),
-        DiceBearAdventurerNeutralOptions(),
-        DiceBearAdventurerOptions(),
-        DiceBearAvataaarsNeutralOptions(),
-        DiceBearAvataaarsOptions(),
-        DiceBearBigEarsNeutralOptions(),
-        DiceBearBigEarsOptions(),
-        DiceBearBigSmileOptions(),
-        DiceBearBotttsNeutralOptions(),
-        DiceBearBotttsOptions(),
-        DiceBearCroodlesNeutralOptions(),
-        DiceBearCroodlesOptions(),
-        DiceBearDylanOptions(),
-        DiceBearFunEmojiOptions(),
-        DiceBearGlassOptions(),
-        DiceBearIconsOptions(),
-        DiceBearIdenticonOptions(),
-        DiceBearInitialsOptions(),
-        DiceBearLoreleiNeutralOptions(),
-        DiceBearLoreleiOptions(),
-        DiceBearMicahOptions(),
-        DiceBearMiniavsOptions(),
-        DiceBearNotionistsNeutralOptions(),
-        DiceBearNotionistsOptions(),
-        DiceBearOpenPeepsOptions(),
-        DiceBearPersonasOptions(),
-        DiceBearPixelArtNeutralOptions(),
-        DiceBearPixelArtOptions(),
-        DiceBearRingsOptions(),
-        DiceBearShapesOptions(),
-        DiceBearThumbsOptions(),
-        DiceBearToonHeadOptions(),
-      ];
+    test('fetches image bytes using the supplied client', () async {
+      final client = MockClient((request) async {
+        expect(request.url.path, '/11.x/bears/png');
+        return http.Response.bytes([1, 2, 3], 200);
+      });
+      addTearDown(client.close);
+      final request = DiceBearRequest<DiceBearRawStyleOptions>(
+        style: DiceBearStyle.bears,
+        format: DiceBearFormat.png,
+      );
+      expect(await request.fetchBytes(client: client), [1, 2, 3]);
+    });
 
-      for (final option in options) {
-        expect(option.toQueryParameters(), isA<Map<String, String>>());
-      }
+    test('fetches JSON and surfaces HTTP and decoding errors', () async {
+      final request = DiceBearRequest<DiceBearRawStyleOptions>(
+        style: DiceBearStyle.critters,
+        format: DiceBearFormat.json,
+      );
+      final success = MockClient(
+        (_) async => http.Response('{"seed":"Ada"}', 200),
+      );
+      final failure = MockClient(
+        (_) async => http.Response('rate limited', 429),
+      );
+      final invalid = MockClient((_) async => http.Response('[]', 200));
+      addTearDown(success.close);
+      addTearDown(failure.close);
+      addTearDown(invalid.close);
+      expect(await request.fetchJson(client: success), {'seed': 'Ada'});
+      await expectLater(
+        request.fetchJson(client: failure),
+        throwsA(
+          isA<DiceBearHttpException>().having(
+            (e) => e.statusCode,
+            'status',
+            429,
+          ),
+        ),
+      );
+      await expectLater(
+        request.fetchJson(client: invalid),
+        throwsFormatException,
+      );
+      await expectLater(request.fetchBytes(client: success), throwsStateError);
+    });
+
+    test('maps legacy builder units to the new contract', () {
+      // ignore: deprecated_member_use
+      final avatar = DiceBearBuilder(
+        sprite: DiceBearStyle.toonHead,
+        seed: 'legacy',
+        scale: 110,
+        flip: true,
+        radius: 10,
+      ).build();
+      expect(avatar.svgUri.path, '/11.x/toon-head/svg');
+      expect(avatar.svgUri.queryParameters['scale'], '1.1');
+      expect(avatar.svgUri.queryParameters['flip'], 'horizontal');
+      expect(avatar.svgUri.queryParameters['borderRadius'], '10');
     });
   });
+
+  test(
+    'live 11.x SVG, JSON and raster contracts',
+    () async {
+      final svg = DiceBearRequest<DiceBearPixelArtOptions>(
+        style: DiceBearStyle.pixelArt,
+        coreOptions: DiceBearCoreOptions(
+          seed: 'contract-check',
+          scale: const DiceBearRange.between(0.5, 1.5),
+          backgroundColor: ['abc', 'def'],
+        ),
+        styleOptions: DiceBearPixelArtOptions(
+          hairVariant: DiceBearVariants.weighted({'long01': 4, 'short01': 1}),
+        ),
+      );
+      expect(utf8.decode(await svg.fetchBytes()), contains('<svg'));
+      final json = DiceBearRequest<DiceBearRawStyleOptions>(
+        style: DiceBearStyle.critters,
+        format: DiceBearFormat.json,
+        coreOptions: DiceBearCoreOptions(seed: 'contract-check'),
+      );
+      expect(await json.fetchJson(), isNotEmpty);
+      final png = DiceBearRequest<DiceBearRawStyleOptions>(
+        style: DiceBearStyle.bears,
+        format: DiceBearFormat.png,
+        coreOptions: DiceBearCoreOptions(seed: 'contract-check', size: 128),
+      );
+      expect((await png.fetchBytes()).take(8).toList(), [
+        137,
+        80,
+        78,
+        71,
+        13,
+        10,
+        26,
+        10,
+      ]);
+    },
+    skip: !const bool.fromEnvironment('DICEBEAR_LIVE_TESTS'),
+  );
+}
+
+Object _exampleValue(String name, Map<String, dynamic> descriptor) {
+  switch (descriptor['type']) {
+    case 'string':
+      return 'seed';
+    case 'boolean':
+      return true;
+    case 'number':
+      return descriptor['min'] as num? ?? 1;
+    case 'range':
+      return DiceBearRange.value(descriptor['min'] as num? ?? 0);
+    case 'color':
+      return ['abcdef'];
+    case 'enum':
+      final values = descriptor['values'] as List<dynamic>?;
+      final value = values == null || values.isEmpty
+          ? 'custom'
+          : values.first as String;
+      if (descriptor['weighted'] == true) return DiceBearVariants([value]);
+      return descriptor['list'] == true ? <String>[value] : value;
+    default:
+      throw StateError('Unknown schema for $name: $descriptor');
+  }
 }
