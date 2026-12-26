@@ -2,6 +2,14 @@
 
 A Flutter package for creating and rendering avatars with the [DiceBear 11.x HTTP API](https://www.dicebear.com/integrations/http-api/). Build a typed request, render it directly, or fetch image bytes and JSON.
 
+[![pub.dev version](https://img.shields.io/pub/v/dice_bear?logo=dart&label=pub.dev)](https://pub.dev/packages/dice_bear)
+[![pub points](https://img.shields.io/pub/points/dice_bear)](https://pub.dev/packages/dice_bear/score)
+[![pub likes](https://img.shields.io/pub/likes/dice_bear)](https://pub.dev/packages/dice_bear)
+[![GitHub stars](https://img.shields.io/github/stars/ZaifSenpai/dice_bear?logo=github)](https://github.com/ZaifSenpai/dice_bear)
+[![License](https://img.shields.io/github/license/ZaifSenpai/dice_bear)](LICENSE)
+[![Dart SDK](https://img.shields.io/badge/Dart-3.9%2B-0175C2?logo=dart&logoColor=white)](#requirements)
+[![Flutter SDK](https://img.shields.io/badge/Flutter-3.35%2B-02569B?logo=flutter&logoColor=white)](#requirements)
+
 ## Features
 
 - Typed request and core options.
@@ -126,7 +134,7 @@ Use `DiceBearRange.value(value)` for a fixed numeric value or `DiceBearRange.bet
 
 The package includes 69 concrete styles: `adventurer`, `adventurerNeutral`, `avataaars`, `avataaarsNeutral`, `bears`, `bigEars`, `bigEarsNeutral`, `bigSmile`, `blobs`, `bottts`, `botttsNeutral`, `cameo`, `cats`, `clay`, `constellation`, `critters`, `croodles`, `croodlesNeutral`, `cutouts`, `disco`, `dogs`, `dylan`, `funEmoji`, `gaze`, `gaze3d`, `glass`, `glyphs`, `icons`, `identicon`, `initialFace`, `initials`, `jonna`, `jonnaKids`, `landscape`, `lineFace`, `loops`, `lorelei`, `loreleiNeutral`, `marbles`, `micah`, `miniavs`, `moods`, `notionists`, `notionistsNeutral`, `openPeeps`, `patchwork`, `personas`, `pixelArt`, `pixelArtNeutral`, `pixelbot`, `planets`, `rings`, `shadows`, `shapeFace`, `shapeGrid`, `shapes`, `skyline`, `slice`, `sprouts`, `squircles`, `stack`, `stripes`, `thumbs`, `toonHead`, `triangles`, `voxelArt`, `voxelBot`, `waves`, and `weave`.
 
-Each concrete style has a generated options class named `DiceBear<Style>Options`, such as `DiceBearAdventurerOptions` or `DiceBearPixelArtOptions`. Constructor parameters and their types are style-specific; see the generated [style options API reference](https://pub.dev/documentation/dice_bear/2.0.1/dice_bear/) or the [export list](lib/src/style_options.dart). Pass options for the same style as `style`; a mismatch throws `ArgumentError`.
+Each concrete style has a generated options class named `DiceBear<Style>Options`, such as `DiceBearAdventurerOptions` or `DiceBearPixelArtOptions`. Constructor parameters and their types are style-specific; see the generated [style options API reference](https://pub.dev/documentation/dice_bear/2.0.2/dice_bear/) or the [export list](lib/src/style_options.dart). Pass options for the same style as `style`; a mismatch throws `ArgumentError`.
 
 `DiceBearStyle.random` resolves to one concrete style when the request is created. The selected style remains stable for that request. Do not pass a typed style options object with `DiceBearStyle.random`, because its style cannot be inferred before resolution.
 
@@ -175,7 +183,7 @@ Both fetch methods accept an optional `http.Client`. The request closes the clie
 
 ## Demo app
 
-The [`demo/`](demo/) directory (available in full source) contains a playground for trying styles, formats, and options. Run it with:
+The [`demo/`](demo/) directory contains a playground for trying styles, formats, and options. Run it with:
 
 ```sh
 cd demo

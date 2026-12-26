@@ -1,3 +1,7 @@
+## 2.0.2
+* Added project, package, license, and SDK badges to the README.
+* Updated playground instructions and API reference links.
+
 ## 2.0.1
 * Renamed `example` project to `demo` and added it to `.pubignore`
 * Created new simple `example` project
